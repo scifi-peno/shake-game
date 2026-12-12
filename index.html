@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#14182b">
+<title>공진 다리 붕괴 🦖</title>
+<style>
+  :root { --bg:#14182b; --card:#222845; --text:#f3f5ff; --muted:#9aa3c7; --accent:#5eead4; --hot:#fb923c; --ok:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:ui-monospace,Menlo,"Courier New","Apple SD Gothic Neo","Noto Sans KR",monospace;
+    overscroll-behavior:none; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  main { max-width:480px; margin:0 auto; padding:14px 14px 26px; display:flex; flex-direction:column; gap:10px; }
+  h1 { margin:2px 0 0; font-size:21px; text-align:center; }
+  .sub { margin:0; text-align:center; color:var(--muted); font-size:13px; }
+
+  .hud { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .cell { background:var(--card); border-radius:10px; padding:7px 4px; text-align:center; }
+  .cell span { display:block; font-size:10px; color:var(--muted); }
+  .cell b { font-size:17px; font-variant-numeric:tabular-nums; }
+  #mine.hit { color:var(--ok); }
+  #mine.miss { color:var(--bad); }
+
+  .stage { position:relative; }
+  canvas { display:block; width:100%; aspect-ratio:160/100; image-rendering:pixelated; border:4px solid #0a0d1c; border-radius:6px; background:#bfe3ff; }
+  .banner { position:absolute; inset:0; display:grid; place-items:center; text-align:center; font-size:22px; font-weight:800;
+    background:rgba(10,13,28,.55); text-shadow:0 2px 0 #000; line-height:1.5; }
+  .toast { position:absolute; left:8px; right:8px; top:8px; background:#fde047; color:#3b2f00; font-weight:700; font-size:13px;
+    border:3px solid #000; padding:6px 8px; text-align:center; }
+  .hidden { display:none !important; }
+
+  .overlay { position:absolute; inset:0; overflow:auto; display:flex; flex-direction:column; justify-content:center; padding:14px; }
+  .bsod { background:#0b6fd0; color:#fff; gap:8px; font-size:12px; line-height:1.45; }
+  .bsod .face { font-size:44px; line-height:1; }
+  .bsod .code { font-size:15px; font-weight:800; }
+  .commit { background:rgba(0,0,0,.35); border:2px dashed #fff; padding:8px; font-size:12px; word-break:break-all; user-select:text; -webkit-user-select:text; }
+  .e404 { background:rgba(10,13,28,.75); align-items:center; }
+  .win { width:100%; background:#c9c9c9; color:#000; border:3px solid; border-color:#fff #555 #555 #fff; box-shadow:3px 3px 0 #000; }
+  .win .bar { background:#1d2d8c; color:#fff; padding:3px 6px; font-size:12px; font-weight:700; }
+  .win .body { display:flex; gap:10px; padding:12px; align-items:center; font-size:13px; line-height:1.45; }
+  .win .body b { font-size:16px; }
+  .win .btns { padding:0 12px 12px; display:flex; gap:8px; justify-content:flex-end; }
+
+  .meters { display:grid; grid-template-columns:1fr; gap:8px; }
+  .meter { background:var(--card); border-radius:10px; padding:7px 10px; }
+  .meter .lbl { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:5px; align-items:center; }
+  .meter .lbl b { color:var(--text); font-size:14px; }
+  .track { height:12px; background:#0d1124; border-radius:6px; overflow:hidden; }
+  .fill { height:100%; width:0%; transition:width .08s linear; }
+  #ampFill { background:linear-gradient(90deg,var(--accent),var(--ok),var(--hot)); }
+  #gFill { background:#a78bfa; }
+  .beat { width:14px; height:14px; border-radius:50%; background:var(--hot); opacity:0; display:inline-block; }
+
+  button { font:inherit; font-weight:800; font-size:16px; border:0; border-radius:12px; padding:15px; width:100%; cursor:pointer;
+    background:var(--accent); color:#05211d; }
+  button:active { transform:scale(.98); }
+  button.tap { background:var(--hot); color:#2b1200; padding:22px; font-size:18px; }
+  button.sm { width:auto; padding:8px 14px; font-size:13px; border-radius:6px; }
+  button.ghost { background:#e5e5e5; color:#000; border:2px solid; border-color:#fff #555 #555 #fff; border-radius:0; }
+  .bsod button { background:#fff; color:#0b6fd0; border-radius:0; }
+  button.mv { background:#38bdf8; color:#04212e; padding:14px; touch-action:none; }
+  .row { display:flex; gap:8px; }
+  .status { font-size:11px; color:var(--muted); text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🦖 공진 다리 붕괴</h1>
+  <p class="sub">목표 주파수(Hz)에 맞춰 폰을 흔들어 다리를 무너뜨려라</p>
+
+  <div class="hud">
+    <div class="cell"><span>ROUND</span><b id="round">-</b></div>
+    <div class="cell"><span>TIME</span><b id="time">15.0</b></div>
+    <div class="cell"><span>목표</span><b id="target">-</b></div>
+    <div class="cell"><span>내 주파수</span><b id="mine">0.0Hz</b></div>
+  </div>
+
+  <div class="stage">
+    <canvas id="cv" width="160" height="100"></canvas>
+    <div id="banner" class="banner hidden"></div>
+    <div id="toast" class="toast hidden"></div>
+
+    <div id="bsod" class="overlay bsod hidden">
+      <div class="face">:(</div>
+      <div class="code">RESONANCE_FAILURE</div>
+      <div>다리 3개가 공진으로 무너졌습니다. 100% 완료</div>
+      <div>중지 코드: 0x404_BRIDGE_COLLAPSED</div>
+      <div>해결 방법: 아래 커밋 메시지를 복사하세요.</div>
+      <div class="commit" id="commitMsg"></div>
+      <div class="row">
+        <button id="copyBtn" class="sm">📋 복사</button>
+        <button id="againBtn1" class="sm">🔁 다시 하기</button>
+      </div>
+    </div>
+
+    <div id="e404" class="overlay e404 hidden">
+      <div class="win">
+        <div class="bar">오류 - bridge.exe</div>
+        <div class="body">
+          <canvas id="xIcon" width="12" height="12" style="width:48px;height:48px;border:0;aspect-ratio:1;background:none"></canvas>
+          <div><b>404: Bridge Not Found</b><br>제한 시간 안에 다리를 무너뜨리지 못했어요. 박자를 더 정확히 맞춰 보세요.</div>
+        </div>
+        <div class="btns"><button id="againBtn2" class="sm ghost">다시 시도</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="meters">
+    <div class="meter">
+      <div class="lbl"><span>공진 진폭</span><span><span class="beat" id="beat"></span> <b id="ampTxt">0%</b></span></div>
+      <div class="track"><div class="fill" id="ampFill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="lbl"><span>가속도 g (내 폰)</span><b id="gTxt">-- g</b></div>
+      <div class="track"><div class="fill" id="gFill"></div></div>
+    </div>
+  </div>
+
+  <div class="meter">
+    <div class="lbl"><span>공룡 위치 효율 (가운데일수록 ↑)</span><b id="posTxt">0%</b></div>
+    <div class="track"><div class="fill" id="posFill" style="background:#38bdf8"></div></div>
+  </div>
+
+  <div class="row hidden" id="moveRow">
+    <button id="leftBtn" class="mv">◀ 왼쪽</button>
+    <button id="rightBtn" class="mv">오른쪽 ▶</button>
+  </div>
+
+  <button id="startBtn">▶ 시작하기</button>
+  <button id="tapBtn" class="tap hidden">👊 박자 버튼 (깜빡이는 점에 맞춰 탭)</button>
+  <div class="status" id="status">센서: 확인 전</div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  const W = 160, H = 100;
+
+  const ROUNDS = [{ hz: 1.5, tol: 0.45 }, { hz: 2.5, tol: 0.35 }, { hz: 3.5, tol: 0.30 }];
+  const ROUND_TIME = 15;
+  const N = 16, PW = 7, PX0 = 24, BASEY = 52, MAXAMP = 14;
+
+  const DINO = [
+    ".........#######",
+    ".........##e####",
+    ".........#######",
+    ".........#######",
+    ".........###....",
+    ".#......#####...",
+    ".#.....######.#.",
+    ".##...#########.",
+    ".############.#.",
+    "..###########...",
+    "...##########...",
+    "....########....",
+    ".....#####......",
+    ".....##..##.....",
+    ".....#...#......",
+    ".....##..##....."
+  ];
+
+  let state = 'idle';        // idle | banner | play | collapse | end
+  let round = 0, amp = 0, roundLeft = ROUND_TIME;
+  let inTime = 0, playTime = 0;
+  let phase = 0, lastT = 0, collapseT = 0, bannerUntil = 0;
+  let planks = [], dino = { dy: 0, vy: 0 };
+  let sensorOn = false, gotEvent = false, listening = false;
+  let gain = 0, toastTimer = 0;
+  let posEff = 0.5;
+  let pos = 0.1, tilt = 0, hasTilt = false, hold = 0;   // pos: 공룡 위치 0(왼쪽 끝)~1(오른쪽 끝)
+
+  const est = { freq: 0, lastRise: 0, lastEvent: 0, grav: null, vr: [1, 1, 1], lastTs: 0, st: 0, lastTap: 0 };
+  let gNow = 0, hasG = false, lowSince = 0;
+
+  const el = {
+    round: $('round'), time: $('time'), target: $('target'), mine: $('mine'), banner: $('banner'), toast: $('toast'),
+    bsod: $('bsod'), e404: $('e404'), commit: $('commitMsg'), copy: $('copyBtn'),
+    ampFill: $('ampFill'), ampTxt: $('ampTxt'), gFill: $('gFill'), gTxt: $('gTxt'), beat: $('beat'),
+    start: $('startBtn'), tap: $('tapBtn'), status: $('status')
+  };
+
+  /* ---------- 센서 ---------- */
+  const setStatus = t => el.status.textContent = '센서: ' + t;
+
+  async function enableSensor() {
+    if (listening) return;
+    if (typeof DeviceMotionEvent === 'undefined') { setStatus('지원 안 함 → 버튼으로 플레이'); return; }
+    // iOS: 터치 안에서 권한을 요청 (흔들기와 기울기는 권한이 따로라 동시에 요청)
+    const asks = [];
+    if (typeof DeviceMotionEvent.requestPermission === 'function') asks.push(DeviceMotionEvent.requestPermission());
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')
+      asks.push(DeviceOrientationEvent.requestPermission());
+    if (asks.length) {
+      try {
+        const rs = await Promise.all(asks);
+        if (rs.some(r => r !== 'granted')) { setStatus('권한 거절됨 → 버튼으로 플레이'); return; }
+      } catch (e) { setStatus('권한 요청 실패 → 버튼으로 플레이'); return; }
+    }
+    window.addEventListener('devicemotion', onMotion);
+    window.addEventListener('deviceorientation', onOrient);
+    listening = true; sensorOn = true;
+    setStatus('켜짐 (흔들기 + 좌우 기울기)');
+    setTimeout(() => {
+      if (!gotEvent) { sensorOn = false; setStatus('움직임 감지 안 됨 → 버튼으로 플레이'); }
+    }, 1500);
+  }
+
+  function onOrient(e) {
+    if (e.gamma == null) return;
+    tilt = e.gamma; hasTilt = true;                // 좌우 기울기(-90~90도)
+  }
+
+  function onMotion(e) {
+    gotEvent = true;
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x == null) return;
+    const now = performance.now();
+    const v = [a.x, a.y, a.z];
+    gNow = Math.hypot(v[0], v[1], v[2]) / 9.81; hasG = true;
+
+    // 자유낙하(0g) 이스터에그
+    if (gNow < 0.35) { if (!lowSince) lowSince = now; else if (now - lowSince > 250) { toast('⚠ 자유낙하 0g 감지! 폰 던지지 마세요 😱'); lowSince = now + 3000; } }
+    else lowSince = 0;
+
+    // 중력 성분(저역) 제거 → 흔들림만 남기고, 분산이 가장 큰 축을 따라 박자를 읽음
+    const dt = est.lastTs ? Math.min(0.1, (now - est.lastTs) / 1000) : 0.016; est.lastTs = now;
+    if (!est.grav) est.grav = v.slice();
+    const al = 1 - Math.exp(-dt / 1.0), av = 1 - Math.exp(-dt / 0.5);
+    const hp = [];
+    for (let i = 0; i < 3; i++) {
+      est.grav[i] += (v[i] - est.grav[i]) * al;
+      hp[i] = v[i] - est.grav[i];
+      est.vr[i] += (hp[i] * hp[i] - est.vr[i]) * av;
+    }
+    const k = est.vr[0] >= est.vr[1] && est.vr[0] >= est.vr[2] ? 0 : (est.vr[1] >= est.vr[2] ? 1 : 2);
+    const s = hp[k], THR = 1.5;
+    if (s < -THR) est.st = -1;
+    else if (s > THR && est.st === -1) {            // 아래→위로 올라오는 순간 = 한 박자
+      est.st = 1;
+      pushBeat(now, est.lastRise);
+      est.lastRise = now;
+    }
+  }
+
+  function pushBeat(now, prev) {
+    if (prev) {
+      const p = (now - prev) / 1000;
+      if (p > 0.12 && p < 2.5) { const f = 1 / p; est.freq = est.freq ? est.freq * 0.5 + f * 0.5 : f; est.lastEvent = now; }
+    } else est.lastEvent = now;
+  }
+
+  function onTap() {
+    const now = performance.now();
+    pushBeat(now, now - est.lastTap < 1500 ? est.lastTap : 0);
+    est.lastTap = now;
+  }
+
+  /* ---------- 게임 흐름 ---------- */
+  function newPlanks() {
+    return Array.from({ length: N }, (_, i) => ({ dy: 0, vy: 0, delay: Math.abs(i - (N - 1) / 2) * 0.05 }));
+  }
+
+  function toast(t) {
+    el.toast.textContent = t; el.toast.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2500);
+  }
+
+  function startRound(now) {
+    amp = 0; roundLeft = ROUND_TIME; planks = newPlanks(); dino = { dy: 0, vy: 0 };
+    est.freq = 0; collapseT = 0; pos = round % 2 ? 0.9 : 0.1;      // 매 라운드 다리 끝에서 시작
+    state = 'banner'; bannerUntil = now + 1800;
+    el.banner.innerHTML = 'ROUND ' + (round + 1) + ' / 3<br>목표 ' + ROUNDS[round].hz.toFixed(1) + ' Hz'
+      + '<br><small style="font-size:13px;font-weight:600">폰을 좌우로 기울여 다리 한가운데로!</small>';
+    el.banner.classList.remove('hidden');
+  }
+
+  async function start() {
+    if (state === 'play' || state === 'banner' || state === 'collapse') return;
+    await enableSensor();
+    round = 0; inTime = 0; playTime = 0;
+    el.bsod.classList.add('hidden'); el.e404.classList.add('hidden');
+    el.start.classList.add('hidden'); el.tap.classList.remove('hidden'); $('moveRow').classList.remove('hidden');
+    startRound(performance.now());
+  }
+
+  function win() {
+    state = 'end';
+    const acc = playTime > 0 ? Math.round(100 * inTime / playTime) : 0;
+    el.commit.textContent = 'feat: 공진으로 다리 3개 붕괴 (총 ' + playTime.toFixed(1) + '초, 정확도 ' + acc + '%) 🦖';
+    el.bsod.classList.remove('hidden');
+    el.tap.classList.add('hidden'); $('moveRow').classList.add('hidden'); el.start.classList.remove('hidden'); el.start.textContent = '▶ 다시 시작';
+    if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
+  }
+
+  function fail() {
+    state = 'end';
+    el.e404.classList.remove('hidden');
+    el.tap.classList.add('hidden'); $('moveRow').classList.add('hidden'); el.start.classList.remove('hidden'); el.start.textContent = '▶ 다시 시작';
+  }
+
+  /* ---------- 업데이트 ---------- */
+  function update(dt, t) {
+    if (t - est.lastEvent > 1200) est.freq = 0;
+    const R = ROUNDS[Math.min(round, 2)];
+    gain = est.freq > 0 ? Math.max(0, 1 - Math.abs(est.freq - R.hz) / R.tol) : 0;
+    phase += Math.PI * 2 * R.hz * dt;
+
+    // 기울기(또는 버튼)로 공룡 이동: 데드존 5도, 30도에서 최대 속도
+    if (state === 'banner' || state === 'play') {
+      let dir = hold;
+      if (!dir && hasTilt && Math.abs(tilt) > 5) dir = Math.max(-1, Math.min(1, (Math.abs(tilt) - 5) / 25)) * Math.sign(tilt);
+      pos = Math.max(0, Math.min(1, pos + dir * 0.55 * dt));
+    }
+    // 정상파: 가운데(배)에서 진폭이 가장 크고 끝(마디)에서는 거의 없음
+    posEff = 0.15 + 0.85 * Math.pow(Math.sin(Math.PI * pos), 2);
+
+    if (state === 'banner') {
+      if (t >= bannerUntil) { state = 'play'; el.banner.classList.add('hidden'); }
+    } else if (state === 'play') {
+      roundLeft -= dt; playTime += dt;
+      if (gain > 0) { amp = Math.min(100, amp + gain * posEff * 24 * dt); inTime += dt; if (navigator.vibrate && Math.random() < 0.05) navigator.vibrate(10); }
+      else amp = Math.max(0, amp - 12 * dt);
+      if (amp >= 100) { state = 'collapse'; collapseT = 0; if (navigator.vibrate) navigator.vibrate(200); }
+      else if (roundLeft <= 0) { roundLeft = 0; fail(); }
+    } else if (state === 'collapse') {
+      collapseT += dt;
+      planks.forEach(p => { if (collapseT > p.delay) { p.vy += 220 * dt; p.dy += p.vy * dt; } });
+      if (collapseT > 0.2) { dino.vy += 220 * dt; dino.dy += dino.vy * dt; }
+      if (collapseT > 1.6) { if (round < 2) { round++; startRound(t); } else win(); }
+    }
+  }
+
+  /* ---------- 그리기 ---------- */
+  const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+
+  function draw(t) {
+    const shake = state === 'collapse' && collapseT < 0.5 ? 1 : 0;
+    ctx.save();
+    if (shake) ctx.translate(Math.round(Math.random() * 2 - 1), Math.round(Math.random() * 2 - 1));
+    // 하늘
+    px(0, 0, W, 34, '#9fd3ff'); px(0, 34, W, 30, '#bfe3ff'); px(0, 64, W, 20, '#dff1ff');
+    // 구름
+    const cx = (t / 400) % (W + 40);
+    [[0, 12], [70, 24], [120, 8]].forEach(([o, y]) => {
+      const x = ((cx + o) % (W + 40)) - 20;
+      px(x, y, 14, 4, '#fff'); px(x + 3, y - 2, 8, 2, '#fff');
+    });
+    // 강
+    px(0, 84, W, 16, '#2d6ea8');
+    for (let i = 0; i < 8; i++) px(((i * 23 + t / 120) % W), 87 + (i % 3) * 4, 6, 1, '#7fb6e6');
+    // 기둥
+    px(8, BASEY, 16, 48, '#7d7d8a'); px(8, BASEY, 16, 3, '#9a9aa8'); px(21, BASEY, 3, 48, '#62626e');
+    px(136, BASEY, 16, 48, '#7d7d8a'); px(136, BASEY, 16, 3, '#9a9aa8'); px(149, BASEY, 3, 48, '#62626e');
+
+    // 다리 (정상파: 가운데가 가장 크게 출렁)
+    const ampPx = (amp / 100) * MAXAMP, sw = Math.sin(phase);
+    const offs = [];
+    for (let i = 0; i < N; i++) {
+      const off = state === 'collapse' ? 0 : Math.round(Math.sin(Math.PI * (i + 0.5) / N) * ampPx * sw);
+      offs.push(off);
+      const p = planks[i] || { dy: 0 };
+      const x = PX0 + i * PW, y = BASEY + off + p.dy;
+      const cracked = amp > 55 && (i * 7) % 5 === 0;
+      px(x, y - 6, PW, 1, '#6b4423');
+      if (i % 3 === 0) px(x + 3, y - 6, 1, 6, '#6b4423');
+      px(x, y, PW - 1, 3, amp > 80 && (t >> 7) % 2 && i % 2 ? '#d9825b' : '#a9713c');
+      px(x, y + 3, PW - 1, 1, '#6b4423');
+      if (cracked) { px(x + 2, y, 1, 3, '#2b1a0c'); if (amp > 80) px(x + 3, y + 1, 1, 2, '#2b1a0c'); }
+    }
+
+    // 공룡
+    const jx = amp > 40 && state === 'play' ? Math.round(Math.sin(t / 30)) : 0;
+    const dxBase = PX0 + pos * (N * PW - 16);
+    const idx = Math.max(0, Math.min(N - 1, Math.floor((dxBase + 8 - PX0) / PW)));
+    const dx = Math.round(dxBase) + jx, dy = BASEY + offs[idx] - 16 + Math.round(dino.dy);
+    if (dy < H) {
+      for (let r = 0; r < DINO.length; r++) for (let c = 0; c < 16; c++) {
+        const ch = DINO[r][c];
+        if (ch === '#') px(dx + c, dy + r, 1, 1, '#3f9b4a');
+        else if (ch === 'e') px(dx + c, dy + r, 1, 1, '#fff');
+      }
+      if (amp > 60 && state === 'play') px(dx + 15, dy - 3, 1, 3, '#2a6fdb');   // 식은땀
+    }
+    // 물보라
+    if (state === 'collapse' && dy > 78) for (let i = 0; i < 7; i++) px(dx - 6 + i * 4, 80 - ((collapseT * 40 + i * 5) % 10), 2, 2, '#fff');
+    ctx.restore();
+  }
+
+  /* ---------- HUD ---------- */
+  function hud(t) {
+    const R = ROUNDS[Math.min(round, 2)];
+    if (state === 'idle') { el.round.textContent = '-'; el.target.textContent = '-'; }
+    else { el.round.textContent = (round + 1) + '/3'; el.target.textContent = R.hz.toFixed(1) + 'Hz'; }
+    el.time.textContent = (state === 'idle' ? ROUND_TIME : roundLeft).toFixed(1);
+    el.mine.textContent = est.freq.toFixed(1) + 'Hz';
+    el.mine.className = state === 'play' ? (gain > 0 ? 'hit' : 'miss') : '';
+    el.ampFill.style.width = amp + '%'; el.ampTxt.textContent = Math.floor(amp) + '%';
+    $('posTxt').textContent = Math.round(posEff * 100) + '%'; $('posFill').style.width = posEff * 100 + '%';
+    if (hasG) { el.gTxt.textContent = gNow.toFixed(2) + ' g'; el.gFill.style.width = Math.min(100, gNow / 3 * 100) + '%'; }
+    if (state === 'play' || state === 'banner') el.beat.style.opacity = Math.pow((Math.sin(Math.PI * 2 * R.hz * t / 1000) + 1) / 2, 3);
+    else el.beat.style.opacity = 0;
+  }
+
+  function frame(t) {
+    const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0; lastT = t;
+    if (state !== 'idle' && state !== 'end') update(dt, t);
+    else phase += dt * 2;                     // 대기 중에는 살짝만 흔들림
+    draw(t); hud(t);
+    requestAnimationFrame(frame);
+  }
+
+  async function copyCommit() {
+    const text = el.commit.textContent;
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const r = document.createRange(); r.selectNodeContents(el.commit);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { document.execCommand('copy'); } catch (_) {}
+    }
+    el.copy.textContent = '✅ 복사됨';
+    setTimeout(() => el.copy.textContent = '📋 복사', 1500);
+  }
+
+  // 에러 창 빨간 X 아이콘 (직접 그린 도트)
+  (() => {
+    const c = $('xIcon').getContext('2d');
+    c.fillStyle = '#d11'; c.fillRect(1, 1, 10, 10); c.fillStyle = '#fff';
+    for (let i = 3; i <= 8; i++) { c.fillRect(i, i, 1, 1); c.fillRect(i, 11 - i, 1, 1); c.fillRect(i + 1, i, 1, 1); c.fillRect(i + 1, 11 - i, 1, 1); }
+  })();
+
+  el.start.addEventListener('click', start);
+  $('againBtn1').addEventListener('click', start);
+  $('againBtn2').addEventListener('click', start);
+  el.tap.addEventListener('pointerdown', e => { e.preventDefault(); onTap(); });
+  el.copy.addEventListener('click', copyCommit);
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && state === 'play') { e.preventDefault(); onTap(); }
+    if (e.code === 'ArrowLeft') hold = -1;
+    if (e.code === 'ArrowRight') hold = 1;
+  });
+  window.addEventListener('keyup', e => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') hold = 0; });
+  [['leftBtn', -1], ['rightBtn', 1]].forEach(([id, d]) => {
+    const b = $(id);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); hold = d; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (hold === d) hold = 0; }));
+  });
+
+  if (typeof DeviceMotionEvent === 'undefined') setStatus('지원 안 함 → 박자 버튼으로 플레이');
+  else if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) setStatus('HTTPS가 아니면 센서가 막힐 수 있어요 → 박자 버튼으로 플레이');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
